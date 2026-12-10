@@ -1,0 +1,45 @@
+#Requires -Version 5.1
+#Requires -RunAsAdministrator
+
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)]
+    [ValidateNotNullOrEmpty()]
+    [string]$PackagePath
+)
+
+$ErrorActionPreference = 'Stop'
+$kb = 'KB5134642'
+$package = Get-Item -LiteralPath $PackagePath
+if ($package -isnot [System.IO.FileInfo] -or
+    $package.Extension -ne '.msu' -or
+    $package.BaseName -notmatch "(?i)(^|[-_])$kb($|[-_])" -or
+    $package.BaseName -notmatch '(?i)(^|[-_])x64($|[-_])') {
+    throw "Select the $kb x64 .msu. Keep the KB number and x64 in its filename."
+}
+
+$wusa = Join-Path $env:SystemRoot 'System32\wusa.exe'
+if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
+    $wusa = Join-Path $env:SystemRoot 'Sysnative\wusa.exe'
+}
+
+Write-Output "Installing $($package.Name) on $env:COMPUTERNAME..."
+$arguments = '"{0}" /quiet /norestart' -f $package.FullName
+$installer = Start-Process -FilePath $wusa -ArgumentList $arguments -Wait -PassThru
+
+$exitCode = $installer.ExitCode
+Write-Output ('{0} installer exit code: {1} (0x{1:X8})' -f $kb, $exitCode)
+
+switch ($exitCode) {
+    0 { Write-Output "$kb installer completed successfully." }
+    0x00240006 {
+        Write-Output "$kb is already installed."
+        exit 0
+    }
+    { $_ -in 3010, 0x00240005 } {
+        Write-Output "$kb requires a restart. Restart the PC while it is still Thawed."
+    }
+    default { Write-Warning "Verify the installer result before restarting or deploying further." }
+}
+
+exit $exitCode
