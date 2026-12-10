@@ -1,0 +1,38 @@
+#Requires -Version 5.1
+
+$ErrorActionPreference = 'Stop'
+
+$account = Get-CimInstance -ClassName Win32_UserAccount -Filter "LocalAccount = TRUE AND Name = 'Temp_AE'"
+if (-not $account) {
+    throw 'The local Temp_AE account was not found on this PC.'
+}
+
+$profile = Get-CimInstance -ClassName Win32_UserProfile -Filter "SID = '$($account.SID)'"
+if (-not $profile.LocalPath) {
+    throw 'The Temp_AE profile was not found. Sign in as Temp_AE once, then retry.'
+}
+
+$desktop = Join-Path -Path $profile.LocalPath -ChildPath 'Desktop'
+if (-not (Test-Path -LiteralPath $desktop -PathType Container)) {
+    throw "The local Temp_AE Desktop folder was not found: $desktop"
+}
+
+$notePath = Join-Path -Path $desktop -ChildPath 'KB5137288 Download Link.txt'
+$note = @'
+KB5137288 - Windows 10 22H2 x64 - .NET Framework 4.8 security update
+
+Copy this link into a browser to open the Dropbox download:
+https://www.dropbox.com/scl/fi/13qoj23csjj91sv72tcln/windows10.0-kb5137288-x64-ndp48_f5f423db3fcce3985ba509bb82f489bbfbcee03b.msu?rlkey=wtek3dwyglx0c4ib40f0jp91w&st=58lfi4xw&dl=0
+'@
+
+if (Test-Path -LiteralPath $notePath) {
+    [string]$existingNote = Get-Content -LiteralPath $notePath -Raw
+    if ($existingNote.TrimEnd() -cne $note.TrimEnd()) {
+        throw "A different file already exists at $notePath. Move or rename it and retry."
+    }
+    Write-Output "The note already exists: $notePath"
+    exit 0
+}
+
+New-Item -Path $notePath -ItemType File -Value ($note + [Environment]::NewLine) | Out-Null
+Write-Output "Created $notePath"
